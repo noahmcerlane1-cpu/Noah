@@ -98,6 +98,106 @@ const TerminalText = ({ text, delay = 0, speed = 15, className = "", onComplete 
   );
 };
 
+const VictoryScreen = ({ onReset }: { onReset: () => void }) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [phase, setPhase] = useState<'shattering' | 'text'>('shattering');
+
+  useEffect(() => {
+    const cvs = canvasRef.current;
+    if (!cvs) return;
+    const ctx = cvs.getContext('2d');
+    if (!ctx) return;
+
+    let w = cvs.width = window.innerWidth;
+    let h = cvs.height = window.innerHeight;
+
+    const particles: any[] = [];
+    const centerX = w / 2;
+    const centerY = h / 2;
+
+    for (let i = 0; i < 3000; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        const dx = x - centerX;
+        const dy = y - centerY;
+        const dist = Math.sqrt(dx*dx + dy*dy) || 1;
+        
+        particles.push({
+           x,
+           y,
+           w: Math.random() * 8 + 2,
+           h: Math.random() * 8 + 2,
+           vx: (dx / dist) * (Math.random() * 30 + 5) + (Math.random() - 0.5) * 10,
+           vy: (dy / dist) * (Math.random() * 30 + 5) + (Math.random() - 0.5) * 10,
+           life: 1.0,
+           decay: Math.random() * 0.015 + 0.005,
+        });
+    }
+
+    let id: number;
+    let frame = 0;
+    const draw = () => {
+      frame++;
+      ctx.fillStyle = 'black';
+      ctx.fillRect(0,0,w,h);
+      let alive = 0;
+      particles.forEach(p => {
+         if (p.life > 0) {
+           alive++;
+           p.x += p.vx;
+           p.y += p.vy;
+           p.vy += 0.8; // Gravity
+           p.vx *= 0.95; // Friction
+           p.vy *= 0.95;
+           p.life -= p.decay;
+           ctx.fillStyle = `rgba(74, 222, 128, ${Math.max(0, p.life)})`;
+           ctx.fillRect(p.x, p.y, p.w, p.h);
+         }
+      });
+      
+      if(alive > 0 && frame < 200) {
+        id = requestAnimationFrame(draw);
+      } else {
+        setPhase('text');
+      }
+    };
+    id = requestAnimationFrame(draw);
+
+    const handleResize = () => {
+      w = cvs.width = window.innerWidth;
+      h = cvs.height = window.innerHeight;
+    }
+    window.addEventListener('resize', handleResize);
+
+    return () => {
+      cancelAnimationFrame(id);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, []);
+
+  return (
+    <div className="fixed inset-0 bg-black z-50 flex items-center justify-center overflow-hidden">
+      {phase === 'shattering' && <canvas ref={canvasRef} className="absolute inset-0" />}
+      {phase === 'text' && (
+        <motion.div 
+           initial={{ opacity: 0, scale: 0.9 }}
+           animate={{ opacity: 1, scale: 1 }}
+           transition={{ duration: 1 }}
+           className="text-[#38bdf8] text-2xl sm:text-4xl md:text-5xl font-bold tracking-widest uppercase text-center px-4 leading-relaxed"
+        >
+          Congratulations<br/>you have escaped!
+          <button 
+            onClick={onReset} 
+            className="block mx-auto mt-16 text-[#4ade80] text-[10px] sm:text-xs opacity-50 hover:opacity-100 tracking-widest underline decoration-[#4ade80]/50 underline-offset-4 cursor-pointer"
+          >
+            Reset_Terminal
+          </button>
+        </motion.div>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const [unlockedStations, setUnlockedStations] = useState<number[]>([]);
   const [view, setView] = useState<'home' | number>('home');
@@ -150,11 +250,9 @@ export default function App() {
   };
 
   const handleReset = () => {
-    if (window.confirm('WARNING: RESET PROGRESS? Y/N')) {
-      setUnlockedStations([]);
-      localStorage.removeItem('escapeRoomProgress');
-      setView('home');
-    }
+    setUnlockedStations([]);
+    localStorage.removeItem('escapeRoomProgress');
+    setView('home');
   };
 
   // Render station detail view
@@ -248,6 +346,10 @@ export default function App() {
     );
   };
 
+  if (unlockedStations.length === 5 && unlockingStation === null && view === 'home') {
+    return <VictoryScreen onReset={handleReset} />;
+  }
+
   return (
     <div className="min-h-screen bg-black text-[#4ade80] font-mono selection:bg-[#4ade80] selection:text-black">
       
@@ -308,18 +410,6 @@ export default function App() {
                 </div>
               </div>
             </div>
-
-            {/* Victory Message */}
-            {unlockedStations.length === 5 && (
-              <div className="mb-10 border border-[#4ade80] bg-[#4ade80]/10 p-6 animate-pulse shadow-[0_0_15px_rgba(74,222,128,0.3)]">
-                <h2 className="text-2xl sm:text-3xl font-bold uppercase tracking-[3px] mb-4 text-white">System Override Complete</h2>
-                <TerminalText 
-                  text="well done on escaping, you win the prize of going home early" 
-                  speed={30} 
-                  className="text-lg uppercase block"
-                />
-              </div>
-            )}
 
             {/* Station List Menu */}
             <div>
